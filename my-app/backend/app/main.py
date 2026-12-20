@@ -1,6 +1,7 @@
 import calendar
 import csv
 import io
+from pathlib import Path
 import re
 from datetime import date, datetime, timezone
 from decimal import Decimal
@@ -32,11 +33,22 @@ app.include_router(account_data_router)
 @app.middleware('http')
 async def privacy_headers(request, call_next):
     response = await call_next(request)
-    response.headers['Cache-Control'] = 'no-store'
+    if request.url.path.startswith('/api/') or request.url.path == '/':
+        response.headers['Cache-Control'] = 'no-store'
+    elif request.url.path.startswith('/assets/'):
+        response.headers.setdefault('Cache-Control', 'public, max-age=31536000, immutable')
+    else:
+        response.headers.setdefault('Cache-Control', 'no-store')
     response.headers['Referrer-Policy'] = 'no-referrer'
     response.headers['X-Content-Type-Options'] = 'nosniff'
     return response
-app.add_middleware(CORSMiddleware, allow_origins=[settings.allowed_origin, 'http://127.0.0.1:5173', *settings.additional_origins],
+_cors_origins = list(dict.fromkeys([
+    settings.allowed_origin.rstrip('/'),
+    'http://127.0.0.1:5173',
+    *(o.rstrip('/') for o in settings.additional_origins),
+    *([settings.public_url.rstrip('/')] if settings.public_url else []),
+]))
+app.add_middleware(CORSMiddleware, allow_origins=_cors_origins,
                    allow_credentials=True, allow_methods=['GET', 'POST', 'PUT', 'DELETE'], allow_headers=['Authorization', 'Content-Type'])
 DEFAULTS = [('Food & drinks', '#ff8fb1'), ('Transport', '#7cc8f5'), ('Shopping', '#b79cff'),
             ('Bills & utilities', '#ffb86b'), ('Health', '#7ed9a6'), ('Entertainment', '#ffd166'), ('Salary', '#5fc6b8'), ('Other', '#b8b8c8')]
@@ -571,3 +583,18 @@ async def export(format: str, start: date | None = None, end: date | None = None
         book.save(stream)
         content, mime = stream.getvalue(), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     return Response(content, media_type=mime, headers={'Content-Disposition': f'attachment; filename="koban-transactions.{format}"'})
+
+
+# Optional all-in-one production mode: serve the built Vite SPA directly under the same origin.
+if settings.frontend_dist:
+    _dist_dir = Path(settings.frontend_dist).resolve()
+    if (_dist_dir / 'index.html').is_file():
+        @app.get('/{full_path:path}', include_in_schema=False)
+        async def serve_spa(full_path: str):
+            if full_path.startswith('api/'):
+                raise HTTPException(404, 'Not found')
+            if full_path:
+                candidate = (_dist_dir / full_path).resolve()
+                if candidate.is_relative_to(_dist_dir) and candidate.is_file():
+                    return FileResponse(candidate)
+            return FileResponse(_dist_dir / 'index.html')

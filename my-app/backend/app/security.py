@@ -40,7 +40,20 @@ async def current_user(auth: HTTPAuthorizationCredentials | None = Depends(beare
 
 def check_origin(request: Request):
     # Cookie-authenticated endpoints accept only our frontend origin.
-    if request.headers.get('origin') not in {settings.allowed_origin, 'http://127.0.0.1:5173', *settings.additional_origins}:
+    origin = request.headers.get('origin')
+    trusted = {
+        settings.allowed_origin.rstrip('/'),
+        'http://127.0.0.1:5173',
+        *(o.rstrip('/') for o in settings.additional_origins),
+    }
+    if settings.public_url:
+        trusted.add(settings.public_url.rstrip('/'))
+    if settings.frontend_dist:
+        host = request.headers.get('host', '').strip()
+        proto = request.headers.get('x-forwarded-proto', request.url.scheme).split(',')[0].strip()
+        if host:
+            trusted.add(f'{proto}://{host}')
+    if origin not in trusted:
         raise HTTPException(403, 'Untrusted origin')
 
 async def issue_session(user, db, response):

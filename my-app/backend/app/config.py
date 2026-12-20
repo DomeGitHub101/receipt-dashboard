@@ -1,8 +1,33 @@
 from pathlib import Path
 import secrets
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def normalize_database_url(raw_url: str) -> tuple[str, dict]:
+    """Normalize Postgres URLs (e.g. Neon/Supabase/Render) for asyncpg + SSL."""
+    url = raw_url.strip()
+    if url.startswith('postgres://'):
+        url = 'postgresql+asyncpg://' + url[len('postgres://'):]
+    elif url.startswith('postgresql://'):
+        url = 'postgresql+asyncpg://' + url[len('postgresql://'):]
+
+    if not url.startswith('postgresql+asyncpg://'):
+        return url, {}
+
+    parts = urlsplit(url)
+    params = dict(parse_qsl(parts.query, keep_blank_values=True))
+    sslmode = params.pop('sslmode', '').lower()
+    params.pop('channel_binding', None)
+
+    connect_args: dict = {}
+    if sslmode in {'require', 'verify-ca', 'verify-full', 'prefer'}:
+        connect_args['ssl'] = True
+
+    cleaned = urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(params), parts.fragment))
+    return cleaned, connect_args
 
 
 class Settings(BaseSettings):
@@ -14,6 +39,7 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
     allowed_origin: str = 'http://localhost:5173'
     additional_origins: list[str] = []
+    frontend_dist: str = ''
     upload_dir: Path = ROOT / 'uploads'
     ocr_languages: str = 'eng+tha'
     tesseract_cmd: str = ''

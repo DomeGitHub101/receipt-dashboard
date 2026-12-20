@@ -148,6 +148,10 @@ docker compose up --build
 
 Compose runs the Alembic migrations, then starts PostgreSQL, the API, and the frontend.
 
+### Free Cloud Deployment (Neon + Hugging Face Spaces / Render)
+
+Deploy the all-in-one production Docker container (`Dockerfile` + `render.yaml`) for free with a persistent Neon PostgreSQL database so you can use Koban from your phone anywhere without keeping a computer running. See the step-by-step guide in [`docs/DEPLOY_FREE.md`](docs/DEPLOY_FREE.md).
+
 ## Tests & Checks
 
 ```bash
