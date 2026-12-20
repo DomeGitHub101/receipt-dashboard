@@ -10,6 +10,7 @@ import { AuthPage, AuthSeparator } from '@/components/ui/auth-page'
 import { Input } from '@/components/ui/input'
 import type { InputProps } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
+import { useI18n } from './i18n'
 
 type EmailAction = 'forgot-password' | 'request-verification'
 
@@ -48,6 +49,7 @@ function IconInput({
 }
 
 export default function Auth({ onAuth }: { onAuth: (user: User) => void }) {
+  const { t } = useI18n()
   const [mode, setMode] = useState<'login' | 'register'>('login')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -116,13 +118,11 @@ export default function Auth({ onAuth }: { onAuth: (user: User) => void }) {
   if (emailAction)
     return (
       <AuthPage onBack={() => showEmailAction(null)}>
-        <div className="flex flex-col space-y-1">
-          <h1 className="text-2xl font-bold tracking-wide">
-            {emailAction === 'forgot-password' ? 'Reset your password.' : 'Verify your email.'}
+        <div className="flex flex-col space-y-1.5">
+          <h1 className="auth-heading">
+            {emailAction === 'forgot-password' ? t('resetPasswordTitle') : t('verifyEmailTitle')}
           </h1>
-          <p className="text-base text-muted-foreground">
-            Enter your account email and we’ll send you a secure link.
-          </p>
+          <p className="text-sm text-muted-foreground">{t('enterEmailOneTime')}</p>
         </div>
         <form className="space-y-2" onSubmit={sendLink} key={emailAction}>
           <FormError error={error} />
@@ -143,11 +143,11 @@ export default function Auth({ onAuth }: { onAuth: (user: User) => void }) {
           />
           <Button type="submit" className="w-full" disabled={busy}>
             {busy && <LoaderCircle className="me-2 size-4 spin" />}
-            {busy ? 'Sending…' : 'Send email link'}
+            {busy ? t('sending') : t('sendEmailLink')}
           </Button>
         </form>
         <p className="text-sm text-muted-foreground">
-          {emailAction === 'forgot-password' ? 'Need to verify your email?' : 'Forgot your password?'}{' '}
+          {emailAction === 'forgot-password' ? t('needVerifyEmail') : t('forgotPassword')}{' '}
           <button
             type="button"
             className="font-medium text-primary underline-offset-4 hover:underline"
@@ -157,7 +157,7 @@ export default function Auth({ onAuth }: { onAuth: (user: User) => void }) {
               )
             }
           >
-            {emailAction === 'forgot-password' ? 'Verify email' : 'Reset password'}
+            {emailAction === 'forgot-password' ? t('verifyEmailTitle') : t('resetPasswordTitle')}
           </button>
         </p>
       </AuthPage>
@@ -165,14 +165,12 @@ export default function Auth({ onAuth }: { onAuth: (user: User) => void }) {
 
   return (
     <AuthPage>
-      <div className="flex flex-col space-y-1">
-        <h1 className="text-2xl font-bold tracking-wide">
-          {mode === 'login' ? 'Good to see you.' : 'A fresh start for your finances.'}
+      <div className="flex flex-col space-y-1.5">
+        <h1 className="auth-heading">
+          {mode === 'login' ? t('welcomeBack') : t('createLedger')}
         </h1>
-        <p className="text-base text-muted-foreground">
-          {mode === 'login'
-            ? 'Sign in to see where your money went this month.'
-            : 'Create your Moo Tang account in a few seconds.'}
+        <p className="text-sm text-muted-foreground">
+          {mode === 'login' ? t('loginSub') : t('registerSub')}
         </p>
       </div>
       {googleClientId && (
@@ -187,20 +185,23 @@ export default function Auth({ onAuth }: { onAuth: (user: User) => void }) {
       )}
       <form className="space-y-2" onSubmit={submit}>
         <p className="text-start text-xs text-muted-foreground">
-          {googleClientId ? 'Or ' : ''}
           {mode === 'login'
-            ? `${googleClientId ? 's' : 'S'}ign in with your email and password`
-            : `${googleClientId ? 'c' : 'C'}reate an account with your email`}
+            ? googleClientId
+              ? t('orSignInEmailPrompt')
+              : t('signInEmailPrompt')
+            : googleClientId
+              ? t('orRegisterEmailPrompt')
+              : t('registerEmailPrompt')}
         </p>
         <FormError error={error} />
         {mode === 'register' && (
           <IconInput
             id="auth-name"
-            label="Your name"
+            label={t('fullNamePlaceholder')}
             icon={UserIcon}
             name="name"
             autoComplete="name"
-            placeholder="What should we call you?"
+            placeholder={t('fullNamePlaceholder')}
             required
             maxLength={80}
           />
@@ -217,14 +218,14 @@ export default function Auth({ onAuth }: { onAuth: (user: User) => void }) {
         />
         <IconInput
           id="auth-password"
-          label="Password"
+          label={t('passwordTitle')}
           icon={LockIcon}
           name="password"
           type={visible ? 'text' : 'password'}
           autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
           minLength={8}
           maxLength={72}
-          placeholder={mode === 'register' ? 'At least 8 characters' : 'Your password'}
+          placeholder={mode === 'register' ? t('passwordMinPlaceholder') : t('passwordPlaceholder')}
           className="pe-10"
           required
         >
@@ -244,17 +245,17 @@ export default function Auth({ onAuth }: { onAuth: (user: User) => void }) {
               className="text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
               onClick={() => showEmailAction('forgot-password')}
             >
-              Forgot password?
+              {t('forgotPassword')}
             </button>
           </div>
         )}
         <Button type="submit" className="w-full" disabled={busy}>
           {busy && <LoaderCircle className="me-2 size-4 spin" />}
-          {busy ? 'Just a moment…' : mode === 'login' ? 'Sign in' : 'Create account'}
+          {busy ? '…' : mode === 'login' ? t('signIn') : t('createAccount')}
         </Button>
       </form>
       <p className="mt-8 text-sm text-muted-foreground">
-        {mode === 'login' ? 'New to Moo Tang?' : 'Already have an account?'}{' '}
+        {mode === 'login' ? t('newToApp') : t('haveAccount')}{' '}
         <button
           type="button"
           className="font-medium text-primary underline-offset-4 hover:underline"
@@ -263,7 +264,7 @@ export default function Auth({ onAuth }: { onAuth: (user: User) => void }) {
             setError('')
           }}
         >
-          {mode === 'login' ? 'Create an account' : 'Sign in'}
+          {mode === 'login' ? t('createAccount') : t('signIn')}
         </button>
       </p>
     </AuthPage>

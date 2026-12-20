@@ -16,8 +16,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from openpyxl import Workbook
 from .config import settings
 from .db import get_db
-from .models import User, Category, Transaction, Receipt, RefreshSession, MonthlyBudget, CategoryBudget, ActionToken
-from .schemas import Register, Credentials, GoogleCredential, CategoryInput, TransactionInput, BudgetInput
+from .models import User, Category, Transaction, Receipt, RefreshSession, MonthlyBudget, CategoryBudget, ActionToken, SavingsGoal, RecurringBill
+from .schemas import Register, Credentials, GoogleCredential, CategoryInput, TransactionInput, BudgetInput, SavingsGoalInput, SavingsGoalAdjust, RecurringBillInput, RecurringLogInput
 from .security import current_user, issue_session, decode, check_origin
 from .ocr import read_receipt
 from .parser import parse_receipt
@@ -25,7 +25,7 @@ from .account_security import throttle, verify_password, verify_factor, verify_g
 from .account import router as account_router
 from .account_data import router as account_data_router
 
-app = FastAPI(title='Moo Tang API', version='1.0.0')
+app = FastAPI(title='Koban API', version='1.0.0')
 app.include_router(account_router)
 app.include_router(account_data_router)
 
@@ -318,7 +318,33 @@ async def upload(file: UploadFile = File(...), user: User = Depends(current_user
     row = Receipt(user_id=user.id, filename=(file.filename or 'bank-slip')[:255], storage_name=storage_name, content_type=mime, raw_text=text)
     db.add(row)
     await db.commit()
-    return {'receipt_id': row.id, **parse_receipt(text, result['qr_payloads'])}
+    parsed = parse_receipt(text, result['qr_payloads'])
+    # Auto-categorize: check user's past transactions for the same merchant first, then keyword match.
+    user_cats = (await db.scalars(select(Category).where(Category.user_id == user.id))).all()
+    cat_by_id = {c.id: c for c in user_cats}
+    cat_by_name = {c.name.lower(): c for c in user_cats}
+    suggested_cat = None
+    recipient = parsed.get('recipient')
+    if recipient:
+        needle = recipient.lower()
+        past_txs = (await db.scalars(
+            select(Transaction).where(Transaction.user_id == user.id, Transaction.kind == 'expense')
+            .order_by(Transaction.date.desc()).limit(250)
+        )).all()
+        for tx in past_txs:
+            m = tx.merchant.lower()
+            if m == needle or (len(needle) >= 4 and (needle in m or m in needle)):
+                if tx.category_id in cat_by_id:
+                    suggested_cat = cat_by_id[tx.category_id]
+                    break
+    if not suggested_cat and parsed.get('suggested_category'):
+        suggested_cat = cat_by_name.get(parsed['suggested_category'].lower())
+    return {
+        'receipt_id': row.id,
+        **parsed,
+        'suggested_category_id': suggested_cat.id if suggested_cat else None,
+        'suggested_category_name': suggested_cat.name if suggested_cat else None,
+    }
 
 @app.get('/api/receipts/{receipt_id}/file')
 async def receipt_file(receipt_id: str, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
@@ -326,22 +352,194 @@ async def receipt_file(receipt_id: str, user: User = Depends(current_user), db: 
     return FileResponse(settings.upload_dir / row.storage_name, media_type=row.content_type, filename=row.filename,
                         headers={'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff'})
 
+def shift_month_str(month: str, delta: int) -> str:
+    year, m = map(int, month.split('-'))
+    idx = year * 12 + (m - 1) + delta
+    return f'{idx // 12:04d}-{idx % 12 + 1:02d}'
+
+@app.get('/api/goals')
+async def list_goals(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    rows = (await db.scalars(select(SavingsGoal).where(SavingsGoal.user_id == user.id).order_by(SavingsGoal.name))).all()
+    return rows
+
+@app.post('/api/goals', status_code=201)
+async def add_goal(data: SavingsGoalInput, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    row = SavingsGoal(user_id=user.id, **data.model_dump())
+    db.add(row)
+    await db.commit()
+    await db.refresh(row)
+    return row
+
+@app.put('/api/goals/{goal_id}')
+async def edit_goal(goal_id: str, data: SavingsGoalInput, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    row = await owned(db, SavingsGoal, goal_id, user)
+    for key, value in data.model_dump().items():
+        setattr(row, key, value)
+    await db.commit()
+    await db.refresh(row)
+    return row
+
+@app.post('/api/goals/{goal_id}/adjust')
+async def adjust_goal(goal_id: str, data: SavingsGoalAdjust, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    row = await owned(db, SavingsGoal, goal_id, user)
+    updated = max(Decimal('0.00'), row.current_amount + data.delta)
+    row.current_amount = updated
+    await db.commit()
+    await db.refresh(row)
+    return row
+
+@app.delete('/api/goals/{goal_id}', status_code=204)
+async def remove_goal(goal_id: str, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    row = await owned(db, SavingsGoal, goal_id, user)
+    await db.delete(row)
+    await db.commit()
+
+@app.get('/api/recurring')
+async def list_recurring(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    rows = (await db.scalars(
+        select(RecurringBill).where(RecurringBill.user_id == user.id)
+        .order_by(RecurringBill.active.desc(), RecurringBill.day_of_month, RecurringBill.name)
+    )).all()
+    return rows
+
+@app.post('/api/recurring', status_code=201)
+async def add_recurring(data: RecurringBillInput, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    await owned(db, Category, data.category_id, user)
+    row = RecurringBill(user_id=user.id, **data.model_dump())
+    db.add(row)
+    await db.commit()
+    await db.refresh(row)
+    return row
+
+@app.put('/api/recurring/{bill_id}')
+async def edit_recurring(bill_id: str, data: RecurringBillInput, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    row = await owned(db, RecurringBill, bill_id, user)
+    await owned(db, Category, data.category_id, user)
+    for key, value in data.model_dump().items():
+        setattr(row, key, value)
+    await db.commit()
+    await db.refresh(row)
+    return row
+
+@app.post('/api/recurring/{bill_id}/log')
+async def log_recurring(bill_id: str, data: RecurringLogInput, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    bill = await owned(db, RecurringBill, bill_id, user)
+    year, month_num = map(int, data.month.split('-'))
+    last_day = calendar.monthrange(year, month_num)[1]
+    tx_date = date(year, month_num, min(bill.day_of_month, last_day))
+    tx = Transaction(
+        user_id=user.id,
+        merchant=bill.name,
+        date=tx_date,
+        amount=bill.amount,
+        kind=bill.kind,
+        category_id=bill.category_id,
+        notes=bill.notes or 'Recurring bill',
+        line_items=[],
+        source='manual',
+        reference_code=None,
+    )
+    db.add(tx)
+    bill.last_logged_month = data.month
+    await db.commit()
+    await db.refresh(bill)
+    return {'bill': bill, 'transaction_id': tx.id}
+
+@app.delete('/api/recurring/{bill_id}', status_code=204)
+async def remove_recurring(bill_id: str, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    row = await owned(db, RecurringBill, bill_id, user)
+    await db.delete(row)
+    await db.commit()
+
 @app.get('/api/dashboard/summary')
 async def summary(month: str = Query(pattern=r'^\d{4}-\d{2}$'), user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     first, end = month_range(month)
-    rows = (await db.scalars(filters(select(Transaction), user, first, end))).all()
+    # Fetch 6 months ending at `month` in one query so we can compute MoM + 6-month trend + local insights cleanly.
+    trend_months = [shift_month_str(month, offset) for offset in range(-5, 1)]
+    trend_start, _ = month_range(trend_months[0])
+    all_rows = (await db.scalars(filters(select(Transaction), user, trend_start, end))).all()
+    rows = [r for r in all_rows if first <= r.date <= end]
+
+    prev_month = trend_months[-2]
+    prev_first, prev_end = month_range(prev_month)
+    prev_rows = [r for r in all_rows if prev_first <= r.date <= prev_end]
+
     income = sum((r.amount for r in rows if r.kind == 'income'), Decimal(0))
     expense = sum((r.amount for r in rows if r.kind == 'expense'), Decimal(0))
+    prev_income = sum((r.amount for r in prev_rows if r.kind == 'income'), Decimal(0))
+    prev_expense = sum((r.amount for r in prev_rows if r.kind == 'expense'), Decimal(0))
+
     cats = {c.id: c for c in (await db.scalars(select(Category).where(Category.user_id == user.id))).all()}
+    prev_cat_totals = {}
+    for cid, cat in cats.items():
+        pt = sum((r.amount for r in prev_rows if r.category_id == cid and r.kind == 'expense'), Decimal(0))
+        if pt:
+            prev_cat_totals[cat.name] = pt
+
     breakdown = []
     for cid, cat in cats.items():
         total = sum((r.amount for r in rows if r.category_id == cid and r.kind == 'expense'), Decimal(0))
         if total:
-            breakdown.append({'name': cat.name, 'color': cat.color, 'amount': total})
+            prev_amt = prev_cat_totals.get(cat.name, Decimal(0))
+            delta_pct = round(((total - prev_amt) / prev_amt) * 100) if prev_amt > 0 else None
+            breakdown.append({'name': cat.name, 'color': cat.color, 'amount': total, 'prev_amount': prev_amt, 'delta_pct': delta_pct})
+    breakdown.sort(key=lambda b: b['amount'], reverse=True)
+
     daily = [{'day': d, 'income': sum((r.amount for r in rows if r.date.day == d and r.kind == 'income'), Decimal(0)),
               'expense': sum((r.amount for r in rows if r.date.day == d and r.kind == 'expense'), Decimal(0))} for d in range(1, end.day + 1)]
-    return {'income': income, 'expense': expense, 'balance': income - expense, 'count': len(rows),
-            'receipts': sum(1 for r in rows if r.receipt_id), 'categories': sorted(breakdown, key=lambda b: b['amount'], reverse=True), 'daily': daily}
+
+    # 6-month trend
+    trend = []
+    for tm in trend_months:
+        tf, te = month_range(tm)
+        t_rows = [r for r in all_rows if tf <= r.date <= te]
+        t_inc = sum((r.amount for r in t_rows if r.kind == 'income'), Decimal(0))
+        t_exp = sum((r.amount for r in t_rows if r.kind == 'expense'), Decimal(0))
+        trend.append({'month': tm, 'label': calendar.month_abbr[tf.month], 'income': t_inc, 'expense': t_exp, 'balance': t_inc - t_exp})
+
+    # Local Smart Insights
+    today_date = date.today()
+    cur_month = today_date.strftime('%Y-%m')
+    elapsed_days = end.day if month < cur_month else (min(today_date.day, end.day) if month == cur_month else 0)
+    spend_days = {r.date.day for r in rows if r.kind == 'expense' and r.date.day <= elapsed_days}
+    no_spend_days = max(0, elapsed_days - len(spend_days))
+    weekend_spend = sum((r.amount for r in rows if r.kind == 'expense' and r.date.weekday() >= 5), Decimal(0))
+    weekend_share = round((weekend_spend / expense) * 100) if expense > 0 else None
+    savings_rate = round(((income - expense) / income) * 100) if income > 0 else None
+    expense_change_pct = round(((expense - prev_expense) / prev_expense) * 100) if prev_expense > 0 else None
+    income_change_pct = round(((income - prev_income) / prev_income) * 100) if prev_income > 0 else None
+
+    merchant_totals: dict[str, tuple[Decimal, int]] = {}
+    for r in rows:
+        if r.kind == 'expense':
+            amt, cnt = merchant_totals.get(r.merchant, (Decimal(0), 0))
+            merchant_totals[r.merchant] = (amt + r.amount, cnt + 1)
+    top_merchant = None
+    if merchant_totals:
+        m_name, (m_amt, m_cnt) = max(merchant_totals.items(), key=lambda kv: kv[1][0])
+        top_merchant = {'name': m_name, 'amount': m_amt, 'count': m_cnt}
+
+    top_category = None
+    if breakdown and expense > 0:
+        top_category = {'name': breakdown[0]['name'], 'amount': breakdown[0]['amount'], 'share': round((breakdown[0]['amount'] / expense) * 100)}
+
+    biggest_increase = None
+    increases = [b for b in breakdown if b['prev_amount'] > 0 and b['amount'] > b['prev_amount']]
+    if increases:
+        top_inc = max(increases, key=lambda b: b['amount'] - b['prev_amount'])
+        biggest_increase = {'name': top_inc['name'], 'delta': top_inc['amount'] - top_inc['prev_amount'], 'pct': top_inc['delta_pct']}
+
+    return {
+        'income': income, 'expense': expense, 'balance': income - expense, 'count': len(rows),
+        'receipts': sum(1 for r in rows if r.receipt_id), 'categories': breakdown, 'daily': daily,
+        'previous': {'month': prev_month, 'income': prev_income, 'expense': prev_expense, 'balance': prev_income - prev_expense},
+        'trend': trend,
+        'insights': {
+            'savings_rate': savings_rate, 'expense_change_pct': expense_change_pct, 'income_change_pct': income_change_pct,
+            'no_spend_days': no_spend_days, 'elapsed_days': elapsed_days, 'weekend_share': weekend_share,
+            'top_category': top_category, 'top_merchant': top_merchant, 'biggest_category_increase': biggest_increase,
+        },
+    }
 
 @app.get('/api/transactions/export/{format}')
 async def export(format: str, start: date | None = None, end: date | None = None, category_id: str | None = None,
@@ -372,4 +570,4 @@ async def export(format: str, start: date | None = None, end: date | None = None
         stream = io.BytesIO()
         book.save(stream)
         content, mime = stream.getvalue(), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-    return Response(content, media_type=mime, headers={'Content-Disposition': f'attachment; filename="mootang-transactions.{format}"'})
+    return Response(content, media_type=mime, headers={'Content-Disposition': f'attachment; filename="koban-transactions.{format}"'})

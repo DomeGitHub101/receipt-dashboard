@@ -1,13 +1,10 @@
-# หมูตังค์ (Moo Tang) — Thai Bank Slip Reader & Expense Tracker
+# Koban (โคบัง) — Local Thai Bank Slip Reader & Personal Ledger
 
-Upload a Thai bank-transfer or e-wallet slip, and หมูตังค์ reads the date, amount, sending bank and
-transaction reference, then logs it as an expense. A dashboard summarizes income, spending and
-monthly budgets, with every spending category drawn as its own little character.
+Upload one or up to 15 Thai bank-transfer or e-wallet slips at once, and **Koban** reads the transfer date, outgoing amount, recipient/merchant name, sending bank, and transaction reference locally on your machine — then auto-categorizes and logs each expense into a quiet, minimalist personal ledger.
 
-Built as a personal-use tool and portfolio project. Everything runs locally: OCR happens on your own
-machine and no cloud OCR API is contacted. (Formerly named SlipSnap.)
+Everything runs **100% locally**: OCR and QR decoding happen on your own device, and no bank slip is ever sent to a cloud OCR API. *(Formerly named หมูตังค์ / Moo Tang and SlipSnap.)*
 
-![Overview on desktop: the month's spending, categories ranked as characters, and the daily chart](docs/screenshots/desktop-overview.png)
+![Overview on desktop: the month's spending, categories, and cashflow chart](docs/screenshots/desktop-overview.png)
 
 <table>
   <tr>
@@ -31,84 +28,89 @@ machine and no cloud OCR API is contacted. (Formerly named SlipSnap.)
 
 </details>
 
-Screenshots use a demo account with made-up transactions.
+*Screenshots use a demo account with illustrative transactions.*
 
-## Features
+## Key Features
 
-- **Multi-bank slip reading** — reads slips from 17 Thai banks (SCB, KBank, Krungthai, Bangkok Bank,
-  Krungsri, ttb, GSB, KKP, UOB, CIMB Thai and others) plus TrueMoney, ShopeePay, MAKE by KBank and Dime.
-- **OCR + QR, combined** — Tesseract OCR (Thai/English) extracts the date and amount; the Bank of
-  Thailand slip-verification QR code supplies the sending bank and transaction reference.
-- **Thai date handling** — Thai month names and Buddhist-era years are converted to ISO dates, with a
-  focused second OCR pass when the date is unclear.
-- **Review before saving** — every extracted field can be corrected; fields stay blank when the parser
-  is not confident.
-- **Duplicate protection** — a per-user unique constraint on the transaction reference rejects the same
-  slip being saved twice.
-- **Dashboard and budgets** — the month's spending at a glance, categories ranked as characters
-  ("who ate my money"), a daily income/expense chart, and monthly budgets with optional per-category
-  limits.
-- **Phone first** — a light pastel design built for one-handed use, with "Scan a slip" pinned within
-  thumb reach; installable to the home screen as an app.
-- **Search, filter and export** — filter by date, merchant, category, type and amount; export to CSV or
-  Excel with spreadsheet formula-injection protection.
-- **Account security** — JWT access tokens with rotating HttpOnly refresh cookies, Google sign-in,
-  authenticator-app 2FA with recovery codes, email verification, password reset, and rate limiting.
-- **Personal backups** — download all data as a ZIP, restore it, or permanently delete the account.
+- **Multi-bank slip reading (OCR + QR)** — Reads slips from 17 Thai banks (SCB, K PLUS, Krungthai, Bangkok Bank, Krungsri, ttb, GSB, KKP, UOB, CIMB Thai, and more) plus TrueMoney, ShopeePay, MAKE by KBank, and Dime!.
+- **Resilient multi-pass OCR** — Uses a `min(R,G,B)` channel primary pass (`PSM 6`) with grayscale `PSM 11` and header-crop fallbacks so colored amounts (such as Dime! bright-green figures) and textured slip backgrounds read accurately.
+- **Recipient extraction & 2-tier auto-categorize** — Extracts the payee/merchant name from the slip and suggests a category automatically by checking your own past transaction history first, then Thai/English merchant keyword rules.
+- **Batch slip upload (up to 15 slips)** — Drop or select multiple slips at once into a sequential local queue with per-slip status pills, editable merchant & category review, one-click **Save all**, and **Retry / Retry failed** buttons for slips that fail to scan.
+- **Editorial minimal UI + Dark Mode** — Warm monochrome light theme and warm charcoal dark theme (zero-flash preference persistence), sticky frosted top navigation, keyboard shortcuts (`S` to scan, `N` to add an entry), and a mobile-first PWA layout with a thumb-reachable bottom scan dock.
+- **Full Thai / English bilingual UI (TH / EN)** — Switch instantaneously between Thai and English across every page, form, chart, date format, and default category name.
+- **Overview, 6-Month Comparison & Local Smart Insights** — Daily and 6-month cashflow charts, Month-over-Month percentage deltas, category ranking, and on-device monthly insights (savings rate, no-spend days, weekend spend share, and biggest category change).
+- **Recurring Bills & Subscriptions Tracker** — Track monthly rent, internet, and subscriptions with due-day badges (`Overdue` / `Due soon`), an upcoming bills reminder strip on the Overview, and 1-click logging into the current month.
+- **Savings Goals (กระปุกออมเงิน)** — Create personal savings pots with targets, target dates, quick `+฿500` / `+฿1,000` deposit chips, custom deposit/withdraw actions, and a live progress strip directly on the Overview.
+- **Budgets, Search & Export** — Monthly total and per-category spending limits, multi-criteria filtering, and CSV / Excel export with spreadsheet formula-injection protection.
+- **Privacy & Security** — Hidden-by-default slip previews, per-user duplicate reference protection, JWT access tokens with rotating HttpOnly refresh cookies, Google sign-in support, email verification, password reset, and rate limiting.
 
-> หมูตังค์ reads what is printed on a slip. It does **not** verify a payment with the bank.
+> Koban reads what is printed on a slip. It does **not** verify a payment with the bank.
 
 ## Tech Stack
 
 | Layer | Technology |
 |---|---|
-| Frontend | React 19, TypeScript, Vite, Tailwind CSS, Recharts |
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS v4, Recharts, Lucide Icons |
 | Backend | FastAPI (Python), Pydantic |
 | Database | SQLAlchemy 2 (async) + Alembic; SQLite by default, PostgreSQL 16 supported |
-| OCR | Tesseract (`eng+tha`) via `pytesseract`, with a WebAssembly fallback; `zxing-cpp` for QR codes |
+| OCR & QR | Tesseract (`eng+tha`) via `pytesseract` (with WebAssembly fallback), Pillow, `zxing-cpp` |
 | Auth | PyJWT, bcrypt, `pyotp` (2FA), Google ID tokens |
 | Testing | pytest (backend), Playwright (end-to-end, desktop and mobile) |
 | Containers | Docker Compose (PostgreSQL, API, frontend) |
 
-## How a slip is read
+## How a Slip Is Read
 
 ```
-image / PDF ──► preprocessing ──► Tesseract OCR ──► date + amount
+image / PDF ──► multi-pass preprocessing (min RGB + grayscale fallbacks)
+      │                │
+      │                ▼
+      │         Tesseract OCR (eng+tha) ──► date, amount, recipient/merchant
       │
       └───────► QR decode (zxing-cpp) ──► Bank of Thailand slip QR
                                             ├─ sending bank code (e.g. 014 = SCB)
                                             └─ transaction reference
                          │
                          ▼
-          detect bank (QR first, then text cues) ──► review form ──► save
+         detect bank + 2-tier auto-categorize (history → keywords) ──► review / save
 ```
 
-When a slip has no readable QR code, the bank is detected from text cues printed on the slip, and the
-reference can be entered manually.
+When a slip has no readable QR code, the bank is detected from printed text cues and the reference code remains optional.
 
 ## Project Structure
 
 ```
 my-app/
-├── src/                  # React frontend (Dashboard, Upload, Transactions, Budgets, Settings)
+├── public/                 # App icons, PWA manifest, editorial login artwork
+├── src/
+│   ├── App.tsx             # Shell, top nav, month stepper, keyboard shortcuts
+│   ├── Dashboard.tsx       # Overview hero, MoM insights, charts, bills & goals strips
+│   ├── Upload.tsx          # Batch slip upload queue (up to 15 slips) + retry flow
+│   ├── Transactions.tsx    # Search, filters, pagination, CSV/Excel export
+│   ├── Budgets.tsx         # Monthly & per-category budgets
+│   ├── Recurring.tsx       # Recurring bills & subscriptions tracker
+│   ├── Goals.tsx           # Savings goals / pots manager
+│   ├── Categories.tsx      # Custom categories & color markers
+│   ├── Settings.tsx        # Profile, email verification, password, Google link
+│   ├── i18n.tsx            # Full TH / EN dictionary & default Thai category display names
+│   └── theme.ts            # Light / Dark mode state & persistence
 ├── backend/
 │   ├── app/
-│   │   ├── main.py       # API routes: auth, categories, budgets, transactions, receipts, export
-│   │   ├── parser.py     # bank detection, QR parsing, Thai date and amount extraction
-│   │   ├── ocr.py        # image preprocessing and Tesseract calls
-│   │   ├── models.py     # SQLAlchemy models
-│   │   └── account*.py   # security, 2FA, Google sign-in, backup and restore
-│   ├── alembic/          # database migrations
-│   └── tests/            # pytest suite
-├── tests/                # Playwright end-to-end tests and sample slips
-├── scripts/              # OCR fallback, test-slip generator, start scripts
+│   │   ├── main.py         # API routes: auth, dashboard, transactions, receipts, budgets, goals, recurring
+│   │   ├── parser.py       # Bank detection, QR parsing, Thai dates, amounts, recipient, auto-categorize
+│   │   ├── ocr.py          # Multi-pass image preprocessing & Tesseract integration
+│   │   ├── models.py       # SQLAlchemy async ORM models
+│   │   └── account*.py     # Security, Google sign-in, email actions, backups
+│   ├── alembic/versions/   # Migrations (0001–0008, including savings goals & recurring bills)
+│   └── tests/              # pytest test suite
+├── tests/                  # Playwright end-to-end tests and sample slips
+├── scripts/                # OCR fallback, test-slip generator, start scripts
 └── docker-compose.yml
 ```
 
 ## Getting Started
 
-Prerequisites: Node.js 22.12+ and Python 3.11+. Run from `my-app`
-(on Windows, use `backend/.venv/Scripts/python.exe` and `npm.cmd`):
+Prerequisites: **Node.js 22.12+** and **Python 3.11+**. Run from `my-app`
+*(on Windows, use `backend/.venv/Scripts/python.exe` and `npm.cmd`)*:
 
 ```bash
 npm ci
@@ -124,11 +126,16 @@ backend/.venv/bin/python -m uvicorn app.main:app --app-dir backend --host 127.0.
 npm run dev
 ```
 
+To open the web app from your phone on the same Wi-Fi (or via Tailscale), start Vite in LAN mode and add your LAN IP to `ADDITIONAL_ORIGINS` in `backend/.env`:
+
+```bash
+npm run dev:lan
+```
+
 - App: http://localhost:5173
 - API docs (Swagger): http://localhost:8000/docs
 
-Create an account to start; there are no default credentials. To try it quickly, upload
-`tests/fixtures/receipt.png`, a synthetic slip.
+Create an account to start; there are no default credentials. To try OCR quickly, upload `tests/fixtures/receipt.png`.
 
 ### With Docker Compose (PostgreSQL)
 
@@ -137,25 +144,28 @@ cp .env.example .env      # then set SECRET_KEY to a random value
 docker compose up --build
 ```
 
-Compose runs the migrations, then starts PostgreSQL, the API and the frontend.
+Compose runs the Alembic migrations, then starts PostgreSQL, the API, and the frontend.
 
-## Tests
+## Tests & Checks
 
 ```bash
-cd my-app/backend
-python -m pytest tests -q        # 74 tests: parser, auth, access control, exports, security
-cd .. && npm run test:e2e        # Playwright, with the app running
+# Frontend type-check, build, and lint
+cd my-app
+npm run build
+npm run lint
+
+# Backend pytest suite
+cd backend
+python -m pytest tests -q
+
+# End-to-end tests (with the app running)
+cd .. && npm run test:e2e
 ```
 
-Backend tests use temporary SQLite databases. The slip tests cover bank detection, QR parsing,
-Thai dates and amount extraction.
+## More Detail
 
-## More detail
-
-Configuration, Google sign-in setup, SMTP, 2FA, backups and deployment notes are in
-[`my-app/README.md`](my-app/README.md).
+Configuration, Google sign-in setup, SMTP, backups, and deployment notes are in [`my-app/README.md`](my-app/README.md).
 
 ## Notes
 
-OCR accuracy depends on photo quality and slip layout, so always review extracted data before saving.
-This project is for learning and personal use.
+OCR accuracy depends on image quality and bank slip layout, so always review extracted fields before saving. This project is built for personal use and learning.

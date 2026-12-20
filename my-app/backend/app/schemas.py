@@ -86,3 +86,47 @@ class TransactionInput(BaseModel):
         if not value.strip():
             raise ValueError('Merchant is required')
         return value.strip()
+
+class SavingsGoalInput(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    target_amount: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
+    current_amount: Decimal = Field(ge=0, max_digits=14, decimal_places=2, default=Decimal('0.00'))
+    target_date: Date | None = None
+    color: str = Field(pattern=r'^#[0-9a-fA-F]{6}$', default='#346538')
+    notes: str = Field(default='', max_length=400)
+
+    @field_validator('name')
+    @classmethod
+    def clean_name(cls, value):
+        if not value.strip():
+            raise ValueError('Goal name is required')
+        return value.strip()
+
+class SavingsGoalAdjust(BaseModel):
+    delta: Decimal = Field(max_digits=14, decimal_places=2)
+
+    @field_validator('delta')
+    @classmethod
+    def non_zero(cls, value):
+        if value == 0:
+            raise ValueError('Amount must not be zero')
+        return value
+
+class RecurringBillInput(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    amount: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
+    kind: Literal['income', 'expense'] = 'expense'
+    category_id: str
+    day_of_month: int = Field(ge=1, le=31, default=1)
+    notes: str = Field(default='', max_length=400)
+    active: bool = True
+
+    @field_validator('name')
+    @classmethod
+    def clean_bill_name(cls, value):
+        if not value.strip():
+            raise ValueError('Bill name is required')
+        return value.strip()
+
+class RecurringLogInput(BaseModel):
+    month: str = Field(pattern=r'^\d{4}-\d{2}$')

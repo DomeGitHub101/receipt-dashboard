@@ -4,6 +4,7 @@ import type { Category, Entry } from './types'
 import { api, download } from './api'
 import { Busy, Empty, ErrorBox } from './components'
 import { message, money } from './utils'
+import { useI18n } from './i18n'
 import { TransactionTable } from './TransactionTable'
 
 export default function Transactions({
@@ -17,6 +18,7 @@ export default function Transactions({
   onAdd: () => void
   revision: number
 }) {
+  const { t, lang, catName } = useI18n()
   const [filters, setFilters] = useState({
     merchant: '',
     category_id: '',
@@ -36,9 +38,9 @@ export default function Transactions({
   const query = new URLSearchParams(Object.entries(filters).filter(([, v]) => v)).toString()
   const invalid =
     filters.start && filters.end && filters.start > filters.end
-      ? 'Start date must be before the end date.'
+      ? t('errDateOrder')
       : filters.minimum && filters.maximum && Number(filters.minimum) > Number(filters.maximum)
-        ? 'Minimum amount must not exceed maximum amount.'
+        ? t('errAmountOrder')
         : ''
   useEffect(() => {
     let cancelled = false
@@ -74,7 +76,7 @@ export default function Transactions({
     setExporting(true)
     setError('')
     try {
-      await download(`/transactions/export/${format}?${query}`, `mootang-transactions.${format}`)
+      await download(`/transactions/export/${format}?${query}`, `koban-transactions.${format}`)
     } catch (e) {
       setError(message(e))
     } finally {
@@ -91,33 +93,33 @@ export default function Transactions({
     <section className="card transactions-card">
       <div className="section-heading">
         <div>
-          <h2>Every little moment, accounted for.</h2>
-          <p>Find, review, and make sense of your everyday spending.</p>
+          <h2>{t('allTxHeading')}</h2>
+          <p>{t('allTxSub')}</p>
         </div>
         <button className="button secondary" onClick={onAdd}>
           <Plus size={17} />
-          Add transaction
+          {t('addTransaction')}
         </button>
       </div>
       <div className="filter-bar">
         <div className="search-input">
           <Search size={17} />
           <input
-            aria-label="Search merchants"
-            placeholder="Search a merchant or description…"
+            aria-label={t('searchPlaceholder')}
+            placeholder={t('searchPlaceholder')}
             value={filters.merchant}
             onChange={(e) => update('merchant', e.target.value)}
           />
         </div>
         <select
-          aria-label="Filter category"
+          aria-label={t('colCategory')}
           value={filters.category_id}
           onChange={(e) => update('category_id', e.target.value)}
         >
-          <option value="">All categories</option>
+          <option value="">{t('allCategories')}</option>
           {categories.map((c) => (
             <option key={c.id} value={c.id}>
-              {c.name}
+              {catName(c.name)}
             </option>
           ))}
         </select>
@@ -127,13 +129,13 @@ export default function Transactions({
           onClick={() => setAdvanced(!advanced)}
         >
           <SlidersHorizontal size={16} />
-          Filters
+          {t('filtersBtn')}
         </button>
       </div>
       {advanced && (
         <div className="advanced-filters">
           <label>
-            From date
+            {t('fromDate')}
             <input
               type="date"
               value={filters.start}
@@ -141,7 +143,7 @@ export default function Transactions({
             />
           </label>
           <label>
-            To date
+            {t('toDate')}
             <input
               type="date"
               value={filters.end}
@@ -149,7 +151,7 @@ export default function Transactions({
             />
           </label>
           <label>
-            Minimum (THB)
+            {t('minThb')}
             <input
               type="number"
               min="0"
@@ -160,22 +162,22 @@ export default function Transactions({
             />
           </label>
           <label>
-            Maximum (THB)
+            {t('maxThb')}
             <input
               type="number"
               min="0"
               step="0.01"
-              placeholder="No limit"
+              placeholder={t('noLimit')}
               value={filters.maximum}
               onChange={(e) => update('maximum', e.target.value)}
             />
           </label>
           <label>
-            Type
+            {t('txType')}
             <select value={filters.kind} onChange={(e) => update('kind', e.target.value)}>
-              <option value="">All types</option>
-              <option value="income">Income</option>
-              <option value="expense">Expense</option>
+              <option value="">{t('allTypes')}</option>
+              <option value="income">{t('income')}</option>
+              <option value="expense">{t('expense')}</option>
             </select>
           </label>
         </div>
@@ -184,8 +186,10 @@ export default function Transactions({
         <span>
           <span>
             {loading
-              ? 'Finding your moments…'
-              : `${entries.length} transaction${entries.length === 1 ? '' : 's'}`}
+              ? t('loadingGeneric')
+              : lang === 'th'
+                ? `${entries.length} รายการ`
+                : `${entries.length} transaction${entries.length === 1 ? '' : 's'}`}
           </span>
           {!!query && (
             <button
@@ -203,7 +207,7 @@ export default function Transactions({
               }
             >
               <X size={13} />
-              Clear filters
+              {t('clearFilters')}
             </button>
           )}
         </span>
@@ -223,7 +227,7 @@ export default function Transactions({
         <Busy />
       ) : error ? (
         <button className="button secondary" onClick={() => setReload((r) => r + 1)}>
-          Try again
+          {t('tryAgain')}
         </button>
       ) : entries.length ? (
         <TransactionTable
@@ -233,17 +237,13 @@ export default function Transactions({
         />
       ) : (
         <Empty
-          title={query ? 'No moments found' : 'Your story starts with one entry'}
-          text={
-            query
-              ? 'Try a different search or give your filters a little more room.'
-              : 'Add an income or expense, or scan your first receipt.'
-          }
+          title={query ? t('noMatchingTitle') : t('noTxYetTitle')}
+          text={query ? t('noMatchingText') : t('noTxYetText')}
           action={
             !query && (
               <button className="text-button" onClick={onAdd}>
                 <Plus size={16} />
-                Add your first transaction
+                {t('addTransaction')}
               </button>
             )
           }
@@ -251,7 +251,7 @@ export default function Transactions({
       )}
       <div className="table-footer">
         <span>
-          Net of matching transactions <strong>{money(total)}</strong>
+          {t('netMatching')} <strong>{money(total)}</strong>
         </span>
         <div>
           <button
@@ -259,7 +259,7 @@ export default function Transactions({
             disabled={page === 1}
             onClick={() => setPage((p) => p - 1)}
           >
-            Previous
+            {t('previousPage')}
           </button>
           <span>
             {page} / {Math.max(1, Math.ceil(entries.length / 10))}
@@ -269,7 +269,7 @@ export default function Transactions({
             disabled={page * 10 >= entries.length}
             onClick={() => setPage((p) => p + 1)}
           >
-            Next
+            {t('nextPage')}
           </button>
         </div>
       </div>

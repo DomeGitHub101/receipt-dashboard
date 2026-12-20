@@ -94,3 +94,27 @@ class Transaction(Base):
     source: Mapped[str] = mapped_column(String(20), default='manual', server_default='manual')
     reference_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
     __table_args__ = (UniqueConstraint('user_id', 'reference_code', name='uq_transaction_user_reference'),)
+
+class SavingsGoal(Base):
+    __tablename__ = 'savings_goals'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    user_id: Mapped[str] = mapped_column(ForeignKey('users.id'), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    target_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    current_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal('0.00'), server_default='0')
+    target_date: Mapped[Date | None] = mapped_column(nullable=True)
+    color: Mapped[str] = mapped_column(String(7), default='#346538', server_default='#346538')
+    notes: Mapped[str] = mapped_column(String(400), default='', server_default='')
+
+class RecurringBill(Base):
+    __tablename__ = 'recurring_bills'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    user_id: Mapped[str] = mapped_column(ForeignKey('users.id'), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    kind: Mapped[str] = mapped_column(String(10), default='expense', server_default='expense')
+    category_id: Mapped[str] = mapped_column(ForeignKey('categories.id'))
+    day_of_month: Mapped[int] = mapped_column(Integer, default=1, server_default='1')
+    notes: Mapped[str] = mapped_column(String(400), default='', server_default='')
+    active: Mapped[bool] = mapped_column(Boolean, default=True, server_default='1')
+    last_logged_month: Mapped[str | None] = mapped_column(String(7), nullable=True)

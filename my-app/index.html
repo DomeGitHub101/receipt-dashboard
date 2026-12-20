@@ -3,24 +3,34 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
-    <link rel="icon" type="image/svg+xml" href="/mootang.svg" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
     <!-- Add to Home Screen: app icon and standalone window on Android and iPhone. -->
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/icon-180.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <meta name="apple-mobile-web-app-title" content="หมูตังค์" />
+    <meta name="apple-mobile-web-app-title" content="Koban" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#fff4f7" />
-    <meta name="color-scheme" content="light" />
-    <!-- Paint the blush background before the app CSS loads, so there is no flash. -->
-    <style>html, body { background: #fff4f7; }</style>
-    <meta name="description" content="A little clarity for your everyday spending. Scan your slips and track your money with หมูตังค์ (Moo Tang)." />
+    <meta name="theme-color" content="#fbfbfa" />
+    <meta name="color-scheme" content="light dark" />
+    <!-- Apply saved/system theme before paint to avoid any light/dark flash. -->
+    <script>
+      (function () {
+        var s = localStorage.getItem('mootang-theme');
+        var d = s ? s === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.dataset.theme = d ? 'dark' : 'light';
+      })();
+    </script>
+    <style>
+      html, body { background: #fbfbfa; }
+      html[data-theme='dark'], html[data-theme='dark'] body { background: #141413; }
+    </style>
+    <meta name="description" content="Minimal Thai bank slip reader and personal expense ledger — Koban." />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Mali:wght@500;600;700&family=Nunito:wght@400;500;600;700;800&family=Anuphan:wght@400;500;600;700&display=swap" rel="stylesheet" />
-    <title>หมูตังค์ · Moo Tang</title>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+    <title>Koban</title>
   </head>
   <body>
     <div id="root"></div>

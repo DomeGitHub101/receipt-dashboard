@@ -1,20 +1,21 @@
-# หมูตังค์ (Moo Tang) — Receipt OCR Expense Tracker
+# Koban (โคบัง) — Local Thai Bank Slip Reader & Expense Tracker
 
-The application implements the receipt tracker requirements in the repository's parent `README.md`. The existing `my-app` directory is the frontend root; the FastAPI service lives in `my-app/backend` so all application code stays together.
+The application implements the slip reader and personal ledger described in the repository's parent `README.md`. The `my-app` directory is the frontend root; the FastAPI service lives in `my-app/backend` so all application code stays together.
 
 ## What works
 
 - Register, sign in, sign out, and restore a session after a page refresh.
 - bcrypt password hashing; short-lived JWT access tokens held in memory; rotating JWT refresh tokens in an HttpOnly, SameSite cookie; server-side session revocation.
-- User-isolated categories, transactions, original receipts, summary charts, and exports.
+- User-isolated categories, transactions, savings goals, recurring bills, original receipts, summary charts, and exports.
 - Monthly spending budgets with an overall limit, optional per-category limits, live progress, remaining amounts, and over-budget states.
-- Drag-and-drop JPG/PNG bank slips or a single-page PDF, or use a mobile camera. Files are limited to 10 MB.
-- Local Thai/English OCR automatically fills the transfer date and outgoing amount. Thai months and Buddhist years are converted to an ISO date for the form, with a Thai date displayed underneath. A focused second pass retries unclear dates.
-- Reference codes are optional; supported slip QR codes can fill them locally. Review fields before saving. Reading a slip or QR does not verify payment with a bank. New scans are expenses; existing manual and receipt entries remain available.
+- Batch drag-and-drop up to 15 JPG/PNG bank slips or PDFs (10 MB max per file), or capture directly with a mobile camera, with per-slip retry for failed scans and one-click Save all.
+- Local multi-pass Thai/English OCR (`min(R,G,B)` + grayscale fallbacks) automatically fills the transfer date, outgoing amount, recipient/merchant name, and suggested category (2-tier: user history first, then Thai/English keyword rules). Thai months and Buddhist years are converted to ISO dates automatically.
+- Reference codes are optional; supported Bank of Thailand slip QR codes fill them locally. Reading a slip or QR does not verify payment with a bank.
+- Editorial warm-monochrome Light Mode and warm-charcoal Dark Mode, full TH / EN bilingual toggle with localized default category names, keyboard shortcuts (`S` / `N`), and mobile PWA support.
+- Overview with Month-over-Month comparisons, Daily / 6-Month cashflow charts, local Smart Insights, upcoming recurring bills strip, and savings goals progress strip.
+- Recurring bills & subscriptions tracker (migration `0008`) with due-day alerts and 1-click monthly logging, plus Savings Goals pots (migration `0007`) with quick deposit/withdraw actions.
 - Create, edit, and delete income/expense entries; rename, recolor, add, and remove unused categories.
-- Monthly income/expense charts and category breakdown; merchant, category, date, type, and amount filters.
-- CSV and Excel export of the matching transactions, with spreadsheet formula-injection protection.
-- Responsive green/cream interface, loading/error/empty states, accessible form labels, keyboard-operable native dialogs.
+- CSV and Excel export of matching transactions, with spreadsheet formula-injection protection.
 
 ## Run on Windows (no Docker required)
 
