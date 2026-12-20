@@ -25,6 +25,8 @@ def normalize_database_url(raw_url: str) -> tuple[str, dict]:
     connect_args: dict = {}
     if sslmode in {'require', 'verify-ca', 'verify-full', 'prefer'}:
         connect_args['ssl'] = True
+    if parts.hostname and '-pooler.' in parts.hostname:
+        connect_args['statement_cache_size'] = 0
 
     cleaned = urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(params), parts.fragment))
     return cleaned, connect_args
