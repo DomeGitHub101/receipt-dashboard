@@ -18,13 +18,15 @@ Everything runs **100% locally**: OCR and QR decoding happen on your own device,
 <details>
 <summary>More screens (desktop)</summary>
 
-| Scan a slip | Transactions |
+| Dark mode overview | Scan a slip (batch upload) |
 |---|---|
-| ![Scan a slip](docs/screenshots/desktop-upload.png) | ![Transactions](docs/screenshots/desktop-transactions.png) |
-| **Budgets** | **Categories** |
-| ![Budgets](docs/screenshots/desktop-budgets.png) | ![Categories](docs/screenshots/desktop-categories.png) |
-
-![Sign-in](docs/screenshots/desktop-sign-in.png)
+| ![Overview in dark mode](docs/screenshots/desktop-overview-dark.png) | ![Scan a slip](docs/screenshots/desktop-upload.png) |
+| **Recurring bills** | **Savings goals** |
+| ![Recurring bills](docs/screenshots/desktop-bills.png) | ![Savings goals](docs/screenshots/desktop-goals.png) |
+| **Transactions** | **Budgets** |
+| ![Transactions](docs/screenshots/desktop-transactions.png) | ![Budgets](docs/screenshots/desktop-budgets.png) |
+| **Categories** | **Sign-in** |
+| ![Categories](docs/screenshots/desktop-categories.png) | ![Sign-in](docs/screenshots/desktop-sign-in.png) |
 
 </details>
 
