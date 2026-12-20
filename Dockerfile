@@ -3,7 +3,7 @@ FROM node:22-slim AS frontend
 WORKDIR /build
 COPY my-app/package.json my-app/package-lock.json ./
 RUN npm ci
-COPY my-app/index.html my-app/vite.config.ts my-app/tsconfig.json my-app/tsconfig.app.json my-app/tsconfig.node.json ./
+COPY my-app/index.html my-app/vite.config.js my-app/tsconfig.json ./
 COPY my-app/public ./public
 COPY my-app/src ./src
 RUN npm run build
@@ -12,6 +12,7 @@ RUN npm run build
 FROM python:3.11-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
+    OMP_THREAD_LIMIT=1 \
     FRONTEND_DIST=/app/dist \
     UPLOAD_DIR=/app/uploads \
     COOKIE_SECURE=true \
