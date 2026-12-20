@@ -1615,8 +1615,9 @@ th.amount-cell {
    ========================================================================== */
 .scan-steps {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
+  gap: 8px 14px;
   margin: 0 0 22px;
 }
 .scan-steps > div {
@@ -1655,9 +1656,12 @@ th.amount-cell {
 }
 .upload-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
   align-items: start;
+}
+.upload-grid > * {
+  min-width: 0;
 }
 .upload-card .section-heading,
 .review-card .section-heading {
@@ -1965,8 +1969,11 @@ th.amount-cell {
 }
 .form-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+}
+.form-grid > * {
+  min-width: 0;
 }
 .transfer-date {
   font-family: var(--font-mono);
@@ -2365,8 +2372,19 @@ th.amount-cell {
     display: none;
   }
   .scan-steps {
-    justify-content: space-between;
-    gap: 8px;
+    justify-content: flex-start;
+    gap: 8px 12px;
+  }
+  .scan-steps > div {
+    font-size: 11px;
+    gap: 6px;
+  }
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+  .form-actions .button {
+    flex: 1;
+    min-height: 42px;
   }
 }
 
