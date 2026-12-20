@@ -1,8 +1,10 @@
-# Koban (โคบัง) — Local Thai Bank Slip Reader & Personal Ledger
+# Koban (โคบัง) — Thai Bank Slip Reader & Personal Ledger
 
-Upload one or up to 15 Thai bank-transfer or e-wallet slips at once, and **Koban** reads the transfer date, outgoing amount, recipient/merchant name, sending bank, and transaction reference locally on your machine — then auto-categorizes and logs each expense into a quiet, minimalist personal ledger.
+> **Live Web App:** https://koban-w5kw.onrender.com/ *(hosted free on Render + Neon PostgreSQL — first load after idle takes ~30–50s to wake up)*
 
-Everything runs **100% locally**: OCR and QR decoding happen on your own device, and no bank slip is ever sent to a cloud OCR API. *(Formerly named หมูตังค์ / Moo Tang and SlipSnap.)*
+Upload one or up to 15 Thai bank-transfer or e-wallet slips at once, and **Koban** reads the transfer date, outgoing amount, recipient/merchant name, sending bank, and transaction reference — then auto-categorizes and logs each expense into a quiet, minimalist personal ledger.
+
+OCR and QR decoding run directly inside your own app instance (locally on your machine or in your own self-hosted Docker container), with **zero third-party cloud OCR APIs**. *(Formerly named หมูตังค์ / Moo Tang and SlipSnap.)*
 
 ![Overview on desktop: the month's spending, categories, and cashflow chart](docs/screenshots/desktop-overview.png)
 
@@ -54,11 +56,11 @@ Everything runs **100% locally**: OCR and QR decoding happen on your own device,
 |---|---|
 | Frontend | React 19, TypeScript, Vite, Tailwind CSS v4, Recharts, Lucide Icons |
 | Backend | FastAPI (Python), Pydantic |
-| Database | SQLAlchemy 2 (async) + Alembic; SQLite by default, PostgreSQL 16 supported |
+| Database | SQLAlchemy 2 (async) + Alembic; SQLite locally, Neon / PostgreSQL 16 in production |
 | OCR & QR | Tesseract (`eng+tha`) via `pytesseract` (with WebAssembly fallback), Pillow, `zxing-cpp` |
 | Auth | PyJWT, bcrypt, `pyotp` (2FA), Google ID tokens |
-| Testing | pytest (backend), Playwright (end-to-end, desktop and mobile) |
-| Containers | Docker Compose (PostgreSQL, API, frontend) |
+| Testing | pytest (74 backend tests), Playwright (end-to-end, desktop and mobile) |
+| Deployment | All-in-one production `Dockerfile`, `render.yaml` Blueprint (Render + Neon Free Tier), Docker Compose |
 
 ## How a Slip Is Read
 
@@ -81,6 +83,9 @@ When a slip has no readable QR code, the bank is detected from printed text cues
 ## Project Structure
 
 ```
+Dockerfile                  # All-in-one production image (React SPA + FastAPI + Tesseract eng+tha)
+render.yaml                 # One-click Render Blueprint (Free Docker web service)
+docs/DEPLOY_FREE.md         # Step-by-step free cloud deployment guide (Neon + Render)
 my-app/
 ├── public/                 # App icons, PWA manifest, editorial login artwork
 ├── src/
@@ -148,9 +153,9 @@ docker compose up --build
 
 Compose runs the Alembic migrations, then starts PostgreSQL, the API, and the frontend.
 
-### Free Cloud Deployment (Neon + Hugging Face Spaces / Render)
+### Free Cloud Deployment (Neon PostgreSQL + Render)
 
-Deploy the all-in-one production Docker container (`Dockerfile` + `render.yaml`) for free with a persistent Neon PostgreSQL database so you can use Koban from your phone anywhere without keeping a computer running. See the step-by-step guide in [`docs/DEPLOY_FREE.md`](docs/DEPLOY_FREE.md).
+Deploy the all-in-one production Docker container ([`Dockerfile`](Dockerfile) + [`render.yaml`](render.yaml)) for free with a persistent **Neon PostgreSQL** database (automatic `postgresql+asyncpg://` SSL & PgBouncer `-pooler` normalization included) so you can use Koban on iOS/Android from anywhere without keeping a computer running. See the step-by-step guide in [`docs/DEPLOY_FREE.md`](docs/DEPLOY_FREE.md).
 
 ## Tests & Checks
 
